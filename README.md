@@ -1,7 +1,4 @@
-<p align="center">
-  <img src="./assets/girly-pop.gif" alt="Pixel art dancing doll" width="220" />
-</p>
-
+<img src="./girly%20pop.gif" alt="Pixel art dancing doll" width="220" />
 # Hi, I'm Deboshree Singha
 
 ## About Me
