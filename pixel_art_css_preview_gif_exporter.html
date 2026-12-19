@@ -1,0 +1,741 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pixel Art CSS Preview &amp; GIF Exporter</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    }
+
+    code, pre, .font-mono {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    /* Checkerboard stage so light/white pixels in frame 10 are clearly visible */
+    .checkerboard {
+      background-color: #161922;
+      background-image:
+        linear-gradient(45deg, #232836 25%, transparent 25%),
+        linear-gradient(-45deg, #232836 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #232836 75%),
+        linear-gradient(-45deg, transparent 75%, #232836 75%);
+      background-size: 20px 20px;
+      background-position: 0 0, 0 10px, 10px -10px, -10px 0;
+    }
+
+    .dark-stage {
+      background-color: #0b0d12;
+      background-image: radial-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 0);
+      background-size: 16px 16px;
+    }
+
+    .pixel-canvas-wrap {
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-slate-950 text-slate-100 antialiased selection:bg-amber-400/30 selection:text-amber-200">
+  <div class="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
+    <!-- Header -->
+    <header class="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+      <div>
+        <div class="inline-flex items-center gap-2 rounded-full border border-amber-400/30 bg-amber-400/10 px-3 py-1 text-xs font-medium text-amber-300">
+          <span>.pixelart-to-css</span>
+          <span class="text-amber-400/60">•</span>
+          <span>10-Frame Keyframe Exporter</span>
+        </div>
+        <h1 class="mt-2 text-2xl font-bold tracking-tight text-white sm:text-3xl">
+          Pixel Art CSS Preview &amp; GIF Exporter
+        </h1>
+        <p class="mt-1 text-sm text-slate-400">
+          Inspect every frame of your <code class="text-slate-200">box-shadow</code> animation, copy clean CSS, or encode an animated <code class="text-slate-200">.gif</code> locally.
+        </p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2.5">
+        <button
+          id="copyCssBtn"
+          type="button"
+          class="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900 px-4 py-2.5 text-sm font-medium text-slate-100 transition hover:border-slate-500 hover:bg-slate-800 active:scale-[0.99]"
+        >
+          <span>Copy CSS</span>
+        </button>
+        <button
+          id="downloadGifBtn"
+          type="button"
+          class="inline-flex items-center gap-2 rounded-xl bg-amber-400 px-4 py-2.5 text-sm font-semibold text-slate-950 shadow-lg shadow-amber-400/15 transition hover:bg-amber-300 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          <span id="downloadGifLabel">Download GIF</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- GitHub README Reminder Banner -->
+    <div class="mb-6 rounded-2xl border border-sky-400/30 bg-sky-950/40 px-4 py-3.5 text-sm text-sky-100">
+      <div class="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+        <p class="leading-relaxed">
+          <strong class="font-semibold text-sky-300">GitHub Profile README Note:</strong>
+          GitHub strips <code class="rounded bg-sky-900/70 px-1.5 py-0.5 text-xs text-sky-200">&lt;style&gt;</code> tags from <code class="rounded bg-sky-900/70 px-1.5 py-0.5 text-xs text-sky-200">README.md</code>, so CSS <code class="text-sky-200">box-shadow</code> animations will not play there. Export the GIF below and upload it to your <code class="text-sky-200">DEBOSHREE07/DEBOSHREE07</code> repo (e.g. <code class="text-sky-200">./assets/pixel-doll.gif</code>) to display it on your profile.
+        </p>
+      </div>
+    </div>
+
+    <!-- Status / Toast Box (replaces alert()) -->
+    <div id="statusBanner" class="mb-6 hidden rounded-xl border px-4 py-3 text-sm" role="status" aria-live="polite"></div>
+
+    <!-- Main Grid -->
+    <div class="grid grid-cols-1 gap-6 lg:grid-cols-12">
+      <!-- Preview Stage -->
+      <section class="rounded-2xl border border-slate-800 bg-slate-900/70 p-5 lg:col-span-7">
+        <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <span class="text-sm font-semibold text-white">Live Stage</span>
+            <span id="frameBadge" class="rounded-lg bg-slate-800 px-2.5 py-0.5 font-mono text-xs text-amber-300">
+              Frame 1 / 10 (0%–10%)
+            </span>
+          </div>
+          <div class="flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950 p-1 text-xs">
+            <button
+              id="stageCheckerBtn"
+              type="button"
+              class="rounded-lg bg-slate-800 px-2.5 py-1 font-medium text-white transition"
+            >
+              Checkerboard
+            </button>
+            <button
+              id="stageDarkBtn"
+              type="button"
+              class="rounded-lg px-2.5 py-1 font-medium text-slate-400 transition hover:text-white"
+            >
+              Dark Grid
+            </button>
+          </div>
+        </div>
+
+        <div class="pixel-canvas-wrap checkerboard relative flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-2xl border border-slate-800">
+          <canvas
+            id="previewCanvas"
+            class="h-full w-full max-w-[520px] object-contain"
+            aria-label="Animated pixel art doll preview"
+          ></canvas>
+        </div>
+
+        <!-- Transport & Speed Controls -->
+        <div class="mt-4 flex flex-col gap-4 rounded-xl border border-slate-800/90 bg-slate-950/70 p-3.5 sm:flex-row sm:items-center sm:justify-between">
+          <div class="flex flex-wrap items-center gap-2">
+            <button
+              id="prevFrameBtn"
+              type="button"
+              class="rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-medium text-slate-200 transition hover:bg-slate-800"
+            >
+              Prev Frame
+            </button>
+            <button
+              id="playPauseBtn"
+              type="button"
+              class="rounded-xl bg-slate-100 px-4 py-2 text-xs font-semibold text-slate-950 transition hover:bg-white"
+            >
+              Pause
+            </button>
+            <button
+              id="nextFrameBtn"
+              type="button"
+              class="rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-medium text-slate-200 transition hover:bg-slate-800"
+            >
+              Next Frame
+            </button>
+          </div>
+
+          <div class="flex flex-1 items-center gap-3 sm:max-w-xs">
+            <label for="speedRange" class="whitespace-nowrap text-xs font-medium text-slate-400">
+              Speed: <span id="speedValue" class="font-mono text-slate-200">1.0x</span>
+            </label>
+            <input
+              id="speedRange"
+              type="range"
+              min="0.25"
+              max="3"
+              step="0.25"
+              value="1"
+              class="w-full accent-amber-400"
+            />
+          </div>
+        </div>
+
+        <!-- Frame Strip -->
+        <div class="mt-4">
+          <div class="mb-2 flex items-center justify-between text-xs text-slate-400">
+            <span>Keyframe Strip (700ms default per frame • 7.0s loop)</span>
+            <span id="pixelCountLabel" class="font-mono text-slate-500"></span>
+          </div>
+          <div id="frameStrip" class="grid grid-cols-5 gap-2 sm:grid-cols-10"></div>
+        </div>
+      </section>
+
+      <!-- CSS & README Embed Panel -->
+      <section class="flex flex-col gap-5 lg:col-span-5">
+        <div class="rounded-2xl border border-slate-800 bg-slate-900/70 p-5">
+          <div class="mb-2.5 flex items-center justify-between">
+            <h2 class="text-sm font-semibold text-white">GitHub README Embed</h2>
+            <button
+              id="copyMdBtn"
+              type="button"
+              class="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1 text-xs font-medium text-slate-300 transition hover:border-slate-500 hover:text-white"
+            >
+              Copy Markdown
+            </button>
+          </div>
+          <pre id="readmeSnippet" class="overflow-x-auto rounded-xl border border-slate-800 bg-slate-950 p-3.5 text-xs leading-relaxed text-emerald-300">&lt;p align="center"&gt;
+  &lt;img src="./assets/pixel-doll.gif" alt="Pixel art dancing doll" width="220" /&gt;
+&lt;/p&gt;</pre>
+        </div>
+
+        <div class="flex flex-1 flex-col rounded-2xl border border-slate-800 bg-slate-900/70 p-5">
+          <div class="mb-2.5 flex items-center justify-between">
+            <h2 class="text-sm font-semibold text-white">Source CSS (.pixelart-to-css)</h2>
+            <span class="font-mono text-xs text-slate-500">10 keyframes</span>
+          </div>
+          <textarea
+            id="cssSource"
+            readonly
+            aria-label="Source CSS keyframes"
+            class="h-80 w-full flex-1 resize-none rounded-xl border border-slate-800 bg-slate-950 p-3.5 font-mono text-xs leading-relaxed text-slate-300 focus:border-amber-400/50 focus:outline-none"
+          ></textarea>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * Exact 10-frame .pixelart-to-css box-shadow keyframe definition provided by the user.
+     * Coordinates are in CSS px relative to the element origin; each pixel block is 10x10.
+     */
+    const PIXEL_SIZE = 10;
+    const DEFAULT_FRAME_MS = 700; // 10 frames * 700ms = 7000ms (7s total loop)
+
+    const RAW_KEYFRAMES = [
+      {
+        label: '0%–10%',
+        shadows: '80px 40px 0 0 rgba(121, 85, 72, 1), 90px 40px 0 0 rgba(121, 85, 72, 1), 100px 40px 0 0 rgba(121, 85, 72, 1), 110px 40px 0 0 rgba(121, 85, 72, 1), 120px 40px 0 0 rgba(121, 85, 72, 1), 80px 50px 0 0 rgba(121, 85, 72, 1), 90px 50px 0 0 rgba(255, 205, 210, 1), 100px 50px 0 0 rgba(255, 205, 210, 1), 110px 50px 0 0 rgba(255, 205, 210, 1), 120px 50px 0 0 rgba(121, 85, 72, 1), 80px 60px 0 0 rgba(121, 85, 72, 1), 90px 60px 0 0 rgba(255, 205, 210, 1), 100px 60px 0 0 rgba(255, 205, 210, 1), 110px 60px 0 0 rgba(255, 205, 210, 1), 120px 60px 0 0 rgba(121, 85, 72, 1), 80px 70px 0 0 rgba(255, 193, 7, 1), 90px 70px 0 0 rgba(255, 205, 210, 1), 100px 70px 0 0 rgba(255, 205, 210, 1), 110px 70px 0 0 rgba(255, 205, 210, 1), 120px 70px 0 0 rgba(255, 193, 7, 1), 140px 70px 0 0 rgba(255, 205, 210, 1), 100px 80px 0 0 rgba(255, 205, 210, 1), 140px 80px 0 0 rgba(255, 235, 59, 1), 60px 90px 0 0 rgba(255, 205, 210, 1), 70px 90px 0 0 rgba(255, 205, 210, 1), 80px 90px 0 0 rgba(255, 205, 210, 1), 90px 90px 0 0 rgba(255, 0, 0, 1), 100px 90px 0 0 rgba(255, 193, 7, 1), 110px 90px 0 0 rgba(255, 0, 0, 1), 120px 90px 0 0 rgba(255, 205, 210, 1), 130px 90px 0 0 rgba(255, 205, 210, 1), 140px 90px 0 0 rgba(255, 205, 210, 1), 60px 100px 0 0 rgba(255, 235, 59, 1), 90px 100px 0 0 rgba(255, 193, 7, 1), 100px 100px 0 0 rgba(255, 0, 0, 1), 110px 100px 0 0 rgba(255, 193, 7, 1), 60px 110px 0 0 rgba(255, 205, 210, 1), 80px 110px 0 0 rgba(255, 193, 7, 1), 90px 110px 0 0 rgba(255, 0, 0, 1), 100px 110px 0 0 rgba(255, 193, 7, 1), 110px 110px 0 0 rgba(255, 0, 0, 1), 120px 110px 0 0 rgba(255, 193, 7, 1), 80px 120px 0 0 rgba(255, 0, 0, 1), 90px 120px 0 0 rgba(255, 193, 7, 1), 100px 120px 0 0 rgba(255, 0, 0, 1), 110px 120px 0 0 rgba(255, 193, 7, 1), 120px 120px 0 0 rgba(255, 0, 0, 1), 80px 130px 0 0 rgba(255, 193, 7, 1), 90px 130px 0 0 rgba(255, 0, 0, 1), 100px 130px 0 0 rgba(255, 193, 7, 1), 110px 130px 0 0 rgba(255, 0, 0, 1), 120px 130px 0 0 rgba(255, 193, 7, 1), 80px 140px 0 0 rgba(255, 0, 0, 1), 90px 140px 0 0 rgba(255, 193, 7, 1), 100px 140px 0 0 rgba(255, 0, 0, 1), 110px 140px 0 0 rgba(255, 0, 0, 1), 120px 140px 0 0 rgba(255, 0, 0, 1), 90px 150px 0 0 rgba(255, 205, 210, 1), 110px 150px 0 0 rgba(255, 205, 210, 1), 150px 150px 0 0 rgba(255, 87, 34, 1), 160px 150px 0 0 rgba(255, 87, 34, 1), 170px 150px 0 0 rgba(255, 193, 7, 1), 90px 160px 0 0 rgba(255, 205, 210, 1), 110px 160px 0 0 rgba(255, 205, 210, 1), 150px 160px 0 0 rgba(255, 87, 34, 1), 160px 160px 0 0 rgba(255, 87, 34, 1), 170px 160px 0 0 rgba(255, 193, 7, 1), 90px 170px 0 0 rgba(255, 0, 0, 1), 110px 170px 0 0 rgba(255, 0, 0, 1), 150px 170px 0 0 rgba(255, 87, 34, 1), 160px 170px 0 0 rgba(255, 87, 34, 1), 170px 170px 0 0 rgba(255, 87, 34, 1)'
+      },
+      {
+        label: '10.01%–20%',
+        shadows: '80px 40px 0 0 rgba(121, 85, 72, 1), 90px 40px 0 0 rgba(121, 85, 72, 1), 100px 40px 0 0 rgba(121, 85, 72, 1), 110px 40px 0 0 rgba(121, 85, 72, 1), 120px 40px 0 0 rgba(121, 85, 72, 1), 80px 50px 0 0 rgba(121, 85, 72, 1), 90px 50px 0 0 rgba(255, 205, 210, 1), 100px 50px 0 0 rgba(255, 205, 210, 1), 110px 50px 0 0 rgba(255, 205, 210, 1), 120px 50px 0 0 rgba(121, 85, 72, 1), 80px 60px 0 0 rgba(121, 85, 72, 1), 90px 60px 0 0 rgba(255, 205, 210, 1), 100px 60px 0 0 rgba(255, 205, 210, 1), 110px 60px 0 0 rgba(255, 205, 210, 1), 120px 60px 0 0 rgba(121, 85, 72, 1), 80px 70px 0 0 rgba(255, 193, 7, 1), 90px 70px 0 0 rgba(255, 205, 210, 1), 100px 70px 0 0 rgba(255, 205, 210, 1), 110px 70px 0 0 rgba(255, 205, 210, 1), 120px 70px 0 0 rgba(255, 193, 7, 1), 100px 80px 0 0 rgba(255, 205, 210, 1), 40px 90px 0 0 rgba(255, 205, 210, 1), 50px 90px 0 0 rgba(255, 235, 59, 1), 60px 90px 0 0 rgba(255, 205, 210, 1), 70px 90px 0 0 rgba(255, 205, 210, 1), 80px 90px 0 0 rgba(255, 205, 210, 1), 90px 90px 0 0 rgba(255, 193, 7, 1), 100px 90px 0 0 rgba(255, 0, 0, 1), 110px 90px 0 0 rgba(255, 193, 7, 1), 120px 90px 0 0 rgba(255, 205, 210, 1), 130px 90px 0 0 rgba(255, 205, 210, 1), 140px 90px 0 0 rgba(255, 205, 210, 1), 150px 90px 0 0 rgba(255, 235, 59, 1), 160px 90px 0 0 rgba(255, 205, 210, 1), 90px 100px 0 0 rgba(255, 0, 0, 1), 100px 100px 0 0 rgba(255, 193, 7, 1), 110px 100px 0 0 rgba(255, 0, 0, 1), 80px 110px 0 0 rgba(255, 0, 0, 1), 90px 110px 0 0 rgba(255, 193, 7, 1), 100px 110px 0 0 rgba(255, 0, 0, 1), 110px 110px 0 0 rgba(255, 193, 7, 1), 120px 110px 0 0 rgba(255, 0, 0, 1), 80px 120px 0 0 rgba(255, 193, 7, 1), 90px 120px 0 0 rgba(255, 0, 0, 1), 100px 120px 0 0 rgba(255, 193, 7, 1), 110px 120px 0 0 rgba(255, 0, 0, 1), 120px 120px 0 0 rgba(255, 193, 7, 1), 80px 130px 0 0 rgba(255, 0, 0, 1), 90px 130px 0 0 rgba(255, 193, 7, 1), 100px 130px 0 0 rgba(255, 0, 0, 1), 110px 130px 0 0 rgba(255, 193, 7, 1), 120px 130px 0 0 rgba(255, 0, 0, 1), 80px 140px 0 0 rgba(255, 193, 7, 1), 90px 140px 0 0 rgba(255, 0, 0, 1), 100px 140px 0 0 rgba(255, 193, 7, 1), 110px 140px 0 0 rgba(255, 0, 0, 1), 120px 140px 0 0 rgba(255, 193, 7, 1), 90px 150px 0 0 rgba(255, 205, 210, 1), 110px 150px 0 0 rgba(255, 205, 210, 1), 150px 150px 0 0 rgba(255, 87, 34, 1), 160px 150px 0 0 rgba(255, 87, 34, 1), 170px 150px 0 0 rgba(255, 193, 7, 1), 90px 160px 0 0 rgba(255, 205, 210, 1), 110px 160px 0 0 rgba(255, 205, 210, 1), 150px 160px 0 0 rgba(255, 87, 34, 1), 160px 160px 0 0 rgba(255, 87, 34, 1), 170px 160px 0 0 rgba(255, 193, 7, 1), 90px 170px 0 0 rgba(255, 0, 0, 1), 110px 170px 0 0 rgba(255, 0, 0, 1), 150px 170px 0 0 rgba(255, 87, 34, 1), 160px 170px 0 0 rgba(255, 87, 34, 1), 170px 170px 0 0 rgba(255, 193, 7, 1)'
+      },
+      {
+        label: '20.01%–30%',
+        shadows: '80px 40px 0 0 rgba(121, 85, 72, 1), 90px 40px 0 0 rgba(121, 85, 72, 1), 100px 40px 0 0 rgba(121, 85, 72, 1), 110px 40px 0 0 rgba(121, 85, 72, 1), 120px 40px 0 0 rgba(121, 85, 72, 1), 80px 50px 0 0 rgba(121, 85, 72, 1), 90px 50px 0 0 rgba(255, 205, 210, 1), 100px 50px 0 0 rgba(255, 205, 210, 1), 110px 50px 0 0 rgba(255, 205, 210, 1), 120px 50px 0 0 rgba(121, 85, 72, 1), 80px 60px 0 0 rgba(121, 85, 72, 1), 90px 60px 0 0 rgba(255, 205, 210, 1), 100px 60px 0 0 rgba(255, 205, 210, 1), 110px 60px 0 0 rgba(255, 205, 210, 1), 120px 60px 0 0 rgba(121, 85, 72, 1), 80px 70px 0 0 rgba(255, 193, 7, 1), 90px 70px 0 0 rgba(255, 205, 210, 1), 100px 70px 0 0 rgba(255, 205, 210, 1), 110px 70px 0 0 rgba(255, 205, 210, 1), 120px 70px 0 0 rgba(255, 193, 7, 1), 140px 70px 0 0 rgba(255, 205, 210, 1), 100px 80px 0 0 rgba(255, 205, 210, 1), 140px 80px 0 0 rgba(255, 235, 59, 1), 60px 90px 0 0 rgba(255, 205, 210, 1), 70px 90px 0 0 rgba(255, 205, 210, 1), 80px 90px 0 0 rgba(255, 205, 210, 1), 90px 90px 0 0 rgba(255, 0, 0, 1), 100px 90px 0 0 rgba(255, 193, 7, 1), 110px 90px 0 0 rgba(255, 0, 0, 1), 120px 90px 0 0 rgba(255, 205, 210, 1), 130px 90px 0 0 rgba(255, 205, 210, 1), 140px 90px 0 0 rgba(255, 205, 210, 1), 60px 100px 0 0 rgba(255, 235, 59, 1), 90px 100px 0 0 rgba(255, 193, 7, 1), 100px 100px 0 0 rgba(255, 0, 0, 1), 110px 100px 0 0 rgba(255, 193, 7, 1), 60px 110px 0 0 rgba(255, 205, 210, 1), 80px 110px 0 0 rgba(255, 193, 7, 1), 90px 110px 0 0 rgba(255, 0, 0, 1), 100px 110px 0 0 rgba(255, 193, 7, 1), 110px 110px 0 0 rgba(255, 0, 0, 1), 120px 110px 0 0 rgba(255, 193, 7, 1), 80px 120px 0 0 rgba(255, 0, 0, 1), 90px 120px 0 0 rgba(255, 193, 7, 1), 100px 120px 0 0 rgba(255, 0, 0, 1), 110px 120px 0 0 rgba(255, 193, 7, 1), 120px 120px 0 0 rgba(255, 0, 0, 1), 80px 130px 0 0 rgba(255, 193, 7, 1), 90px 130px 0 0 rgba(255, 0, 0, 1), 100px 130px 0 0 rgba(255, 193, 7, 1), 110px 130px 0 0 rgba(255, 0, 0, 1), 120px 130px 0 0 rgba(255, 193, 7, 1), 80px 140px 0 0 rgba(255, 0, 0, 1), 90px 140px 0 0 rgba(255, 193, 7, 1), 100px 140px 0 0 rgba(255, 0, 0, 1), 110px 140px 0 0 rgba(255, 0, 0, 1), 120px 140px 0 0 rgba(255, 0, 0, 1), 90px 150px 0 0 rgba(255, 205, 210, 1), 110px 150px 0 0 rgba(255, 205, 210, 1), 150px 150px 0 0 rgba(255, 87, 34, 1), 160px 150px 0 0 rgba(255, 87, 34, 1), 170px 150px 0 0 rgba(255, 193, 7, 1), 90px 160px 0 0 rgba(255, 205, 210, 1), 110px 160px 0 0 rgba(255, 205, 210, 1), 150px 160px 0 0 rgba(255, 87, 34, 1), 160px 160px 0 0 rgba(255, 87, 34, 1), 170px 160px 0 0 rgba(255, 193, 7, 1), 90px 170px 0 0 rgba(255, 0, 0, 1), 110px 170px 0 0 rgba(255, 0, 0, 1), 150px 170px 0 0 rgba(255, 87, 34, 1), 160px 170px 0 0 rgba(255, 193, 7, 1), 170px 170px 0 0 rgba(255, 193, 7, 1)'
+      },
+      {
+        label: '30.01%–40%',
+        shadows: '80px 40px 0 0 rgba(121, 85, 72, 1), 90px 40px 0 0 rgba(121, 85, 72, 1), 100px 40px 0 0 rgba(121, 85, 72, 1), 110px 40px 0 0 rgba(121, 85, 72, 1), 120px 40px 0 0 rgba(121, 85, 72, 1), 80px 50px 0 0 rgba(121, 85, 72, 1), 90px 50px 0 0 rgba(255, 205, 210, 1), 100px 50px 0 0 rgba(255, 205, 210, 1), 110px 50px 0 0 rgba(255, 205, 210, 1), 120px 50px 0 0 rgba(121, 85, 72, 1), 80px 60px 0 0 rgba(121, 85, 72, 1), 90px 60px 0 0 rgba(255, 205, 210, 1), 100px 60px 0 0 rgba(255, 205, 210, 1), 110px 60px 0 0 rgba(255, 205, 210, 1), 120px 60px 0 0 rgba(121, 85, 72, 1), 60px 70px 0 0 rgba(255, 205, 210, 1), 80px 70px 0 0 rgba(255, 193, 7, 1), 90px 70px 0 0 rgba(255, 205, 210, 1), 100px 70px 0 0 rgba(255, 205, 210, 1), 110px 70px 0 0 rgba(255, 205, 210, 1), 120px 70px 0 0 rgba(255, 193, 7, 1), 60px 80px 0 0 rgba(255, 235, 59, 1), 100px 80px 0 0 rgba(255, 205, 210, 1), 60px 90px 0 0 rgba(255, 205, 210, 1), 70px 90px 0 0 rgba(255, 205, 210, 1), 80px 90px 0 0 rgba(255, 205, 210, 1), 90px 90px 0 0 rgba(255, 0, 0, 1), 100px 90px 0 0 rgba(255, 193, 7, 1), 110px 90px 0 0 rgba(255, 0, 0, 1), 120px 90px 0 0 rgba(255, 205, 210, 1), 130px 90px 0 0 rgba(255, 205, 210, 1), 140px 90px 0 0 rgba(255, 205, 210, 1), 90px 100px 0 0 rgba(255, 193, 7, 1), 100px 100px 0 0 rgba(255, 0, 0, 1), 110px 100px 0 0 rgba(255, 193, 7, 1), 140px 100px 0 0 rgba(255, 235, 59, 1), 80px 110px 0 0 rgba(255, 193, 7, 1), 90px 110px 0 0 rgba(255, 0, 0, 1), 100px 110px 0 0 rgba(255, 193, 7, 1), 110px 110px 0 0 rgba(255, 0, 0, 1), 120px 110px 0 0 rgba(255, 193, 7, 1), 140px 110px 0 0 rgba(255, 205, 210, 1), 80px 120px 0 0 rgba(255, 0, 0, 1), 90px 120px 0 0 rgba(255, 193, 7, 1), 100px 120px 0 0 rgba(255, 0, 0, 1), 110px 120px 0 0 rgba(255, 193, 7, 1), 120px 120px 0 0 rgba(255, 0, 0, 1), 80px 130px 0 0 rgba(255, 193, 7, 1), 90px 130px 0 0 rgba(255, 0, 0, 1), 100px 130px 0 0 rgba(255, 193, 7, 1), 110px 130px 0 0 rgba(255, 0, 0, 1), 120px 130px 0 0 rgba(255, 193, 7, 1), 80px 140px 0 0 rgba(255, 0, 0, 1), 90px 140px 0 0 rgba(255, 193, 7, 1), 100px 140px 0 0 rgba(255, 0, 0, 1), 110px 140px 0 0 rgba(255, 0, 0, 1), 120px 140px 0 0 rgba(255, 0, 0, 1), 90px 150px 0 0 rgba(255, 205, 210, 1), 110px 150px 0 0 rgba(255, 205, 210, 1), 150px 150px 0 0 rgba(255, 87, 34, 1), 160px 150px 0 0 rgba(255, 87, 34, 1), 170px 150px 0 0 rgba(255, 193, 7, 1), 90px 160px 0 0 rgba(255, 205, 210, 1), 110px 160px 0 0 rgba(255, 205, 210, 1), 150px 160px 0 0 rgba(255, 87, 34, 1), 160px 160px 0 0 rgba(255, 87, 34, 1), 170px 160px 0 0 rgba(255, 193, 7, 1), 90px 170px 0 0 rgba(255, 0, 0, 1), 110px 170px 0 0 rgba(255, 0, 0, 1), 150px 170px 0 0 rgba(255, 193, 7, 1), 160px 170px 0 0 rgba(255, 193, 7, 1), 170px 170px 0 0 rgba(255, 193, 7, 1)'
+      },
+      {
+        label: '40.01%–50%',
+        shadows: '80px 40px 0 0 rgba(121, 85, 72, 1), 90px 40px 0 0 rgba(121, 85, 72, 1), 100px 40px 0 0 rgba(121, 85, 72, 1), 110px 40px 0 0 rgba(121, 85, 72, 1), 120px 40px 0 0 rgba(121, 85, 72, 1), 80px 50px 0 0 rgba(121, 85, 72, 1), 90px 50px 0 0 rgba(255, 205, 210, 1), 100px 50px 0 0 rgba(255, 205, 210, 1), 110px 50px 0 0 rgba(255, 205, 210, 1), 120px 50px 0 0 rgba(121, 85, 72, 1), 80px 60px 0 0 rgba(121, 85, 72, 1), 90px 60px 0 0 rgba(255, 205, 210, 1), 100px 60px 0 0 rgba(255, 205, 210, 1), 110px 60px 0 0 rgba(255, 205, 210, 1), 120px 60px 0 0 rgba(121, 85, 72, 1), 80px 70px 0 0 rgba(255, 193, 7, 1), 90px 70px 0 0 rgba(255, 205, 210, 1), 100px 70px 0 0 rgba(255, 205, 210, 1), 110px 70px 0 0 rgba(255, 205, 210, 1), 120px 70px 0 0 rgba(255, 193, 7, 1), 100px 80px 0 0 rgba(255, 205, 210, 1), 40px 90px 0 0 rgba(255, 205, 210, 1), 50px 90px 0 0 rgba(255, 235, 59, 1), 60px 90px 0 0 rgba(255, 205, 210, 1), 70px 90px 0 0 rgba(255, 205, 210, 1), 80px 90px 0 0 rgba(255, 205, 210, 1), 90px 90px 0 0 rgba(255, 193, 7, 1), 100px 90px 0 0 rgba(255, 0, 0, 1), 110px 90px 0 0 rgba(255, 193, 7, 1), 120px 90px 0 0 rgba(255, 205, 210, 1), 130px 90px 0 0 rgba(255, 205, 210, 1), 140px 90px 0 0 rgba(255, 205, 210, 1), 150px 90px 0 0 rgba(255, 235, 59, 1), 160px 90px 0 0 rgba(255, 205, 210, 1), 90px 100px 0 0 rgba(255, 0, 0, 1), 100px 100px 0 0 rgba(255, 193, 7, 1), 110px 100px 0 0 rgba(255, 0, 0, 1), 80px 110px 0 0 rgba(255, 0, 0, 1), 90px 110px 0 0 rgba(255, 193, 7, 1), 100px 110px 0 0 rgba(255, 0, 0, 1), 110px 110px 0 0 rgba(255, 193, 7, 1), 120px 110px 0 0 rgba(255, 0, 0, 1), 80px 120px 0 0 rgba(255, 193, 7, 1), 90px 120px 0 0 rgba(255, 0, 0, 1), 100px 120px 0 0 rgba(255, 193, 7, 1), 110px 120px 0 0 rgba(255, 0, 0, 1), 120px 120px 0 0 rgba(255, 193, 7, 1), 80px 130px 0 0 rgba(255, 0, 0, 1), 90px 130px 0 0 rgba(255, 193, 7, 1), 100px 130px 0 0 rgba(255, 0, 0, 1), 110px 130px 0 0 rgba(255, 193, 7, 1), 120px 130px 0 0 rgba(255, 0, 0, 1), 80px 140px 0 0 rgba(255, 193, 7, 1), 90px 140px 0 0 rgba(255, 0, 0, 1), 100px 140px 0 0 rgba(255, 193, 7, 1), 110px 140px 0 0 rgba(255, 0, 0, 1), 120px 140px 0 0 rgba(255, 193, 7, 1), 90px 150px 0 0 rgba(255, 205, 210, 1), 110px 150px 0 0 rgba(255, 205, 210, 1), 150px 150px 0 0 rgba(255, 193, 7, 1), 160px 150px 0 0 rgba(255, 193, 7, 1), 170px 150px 0 0 rgba(255, 193, 7, 1), 90px 160px 0 0 rgba(255, 205, 210, 1), 110px 160px 0 0 rgba(255, 205, 210, 1), 150px 160px 0 0 rgba(255, 193, 7, 1), 160px 160px 0 0 rgba(255, 87, 34, 1), 170px 160px 0 0 rgba(255, 193, 7, 1), 90px 170px 0 0 rgba(255, 0, 0, 1), 110px 170px 0 0 rgba(255, 0, 0, 1), 150px 170px 0 0 rgba(255, 193, 7, 1), 160px 170px 0 0 rgba(255, 193, 7, 1), 170px 170px 0 0 rgba(255, 193, 7, 1)'
+      },
+      {
+        label: '50.01%–60%',
+        shadows: '80px 40px 0 0 rgba(121, 85, 72, 1), 90px 40px 0 0 rgba(121, 85, 72, 1), 100px 40px 0 0 rgba(121, 85, 72, 1), 110px 40px 0 0 rgba(121, 85, 72, 1), 120px 40px 0 0 rgba(121, 85, 72, 1), 80px 50px 0 0 rgba(121, 85, 72, 1), 90px 50px 0 0 rgba(255, 205, 210, 1), 100px 50px 0 0 rgba(255, 205, 210, 1), 110px 50px 0 0 rgba(255, 205, 210, 1), 120px 50px 0 0 rgba(121, 85, 72, 1), 80px 60px 0 0 rgba(121, 85, 72, 1), 90px 60px 0 0 rgba(255, 205, 210, 1), 100px 60px 0 0 rgba(255, 205, 210, 1), 110px 60px 0 0 rgba(255, 205, 210, 1), 120px 60px 0 0 rgba(121, 85, 72, 1), 60px 70px 0 0 rgba(255, 205, 210, 1), 80px 70px 0 0 rgba(255, 193, 7, 1), 90px 70px 0 0 rgba(255, 205, 210, 1), 100px 70px 0 0 rgba(255, 205, 210, 1), 110px 70px 0 0 rgba(255, 205, 210, 1), 120px 70px 0 0 rgba(255, 193, 7, 1), 60px 80px 0 0 rgba(255, 235, 59, 1), 100px 80px 0 0 rgba(255, 205, 210, 1), 60px 90px 0 0 rgba(255, 205, 210, 1), 70px 90px 0 0 rgba(255, 205, 210, 1), 80px 90px 0 0 rgba(255, 205, 210, 1), 90px 90px 0 0 rgba(255, 0, 0, 1), 100px 90px 0 0 rgba(255, 193, 7, 1), 110px 90px 0 0 rgba(255, 0, 0, 1), 120px 90px 0 0 rgba(255, 205, 210, 1), 130px 90px 0 0 rgba(255, 205, 210, 1), 140px 90px 0 0 rgba(255, 205, 210, 1), 90px 100px 0 0 rgba(255, 193, 7, 1), 100px 100px 0 0 rgba(255, 0, 0, 1), 110px 100px 0 0 rgba(255, 193, 7, 1), 140px 100px 0 0 rgba(255, 235, 59, 1), 80px 110px 0 0 rgba(255, 193, 7, 1), 90px 110px 0 0 rgba(255, 0, 0, 1), 100px 110px 0 0 rgba(255, 193, 7, 1), 110px 110px 0 0 rgba(255, 0, 0, 1), 120px 110px 0 0 rgba(255, 193, 7, 1), 140px 110px 0 0 rgba(255, 205, 210, 1), 80px 120px 0 0 rgba(255, 0, 0, 1), 90px 120px 0 0 rgba(255, 193, 7, 1), 100px 120px 0 0 rgba(255, 0, 0, 1), 110px 120px 0 0 rgba(255, 193, 7, 1), 120px 120px 0 0 rgba(255, 0, 0, 1), 80px 130px 0 0 rgba(255, 193, 7, 1), 90px 130px 0 0 rgba(255, 0, 0, 1), 100px 130px 0 0 rgba(255, 193, 7, 1), 110px 130px 0 0 rgba(255, 0, 0, 1), 120px 130px 0 0 rgba(255, 193, 7, 1), 80px 140px 0 0 rgba(255, 0, 0, 1), 90px 140px 0 0 rgba(255, 193, 7, 1), 100px 140px 0 0 rgba(255, 0, 0, 1), 110px 140px 0 0 rgba(255, 0, 0, 1), 120px 140px 0 0 rgba(255, 0, 0, 1), 90px 150px 0 0 rgba(255, 205, 210, 1), 110px 150px 0 0 rgba(255, 205, 210, 1), 150px 150px 0 0 rgba(255, 193, 7, 1), 160px 150px 0 0 rgba(255, 193, 7, 1), 170px 150px 0 0 rgba(255, 193, 7, 1), 90px 160px 0 0 rgba(255, 205, 210, 1), 110px 160px 0 0 rgba(255, 205, 210, 1), 150px 160px 0 0 rgba(255, 193, 7, 1), 160px 160px 0 0 rgba(255, 193, 7, 1), 170px 160px 0 0 rgba(255, 193, 7, 1), 90px 170px 0 0 rgba(255, 0, 0, 1), 110px 170px 0 0 rgba(255, 0, 0, 1), 150px 170px 0 0 rgba(255, 193, 7, 1), 160px 170px 0 0 rgba(255, 193, 7, 1), 170px 170px 0 0 rgba(255, 193, 7, 1)'
+      },
+      {
+        label: '60.01%–70%',
+        shadows: '80px 40px 0 0 rgba(121, 85, 72, 1), 90px 40px 0 0 rgba(121, 85, 72, 1), 100px 40px 0 0 rgba(121, 85, 72, 1), 110px 40px 0 0 rgba(121, 85, 72, 1), 120px 40px 0 0 rgba(121, 85, 72, 1), 80px 50px 0 0 rgba(121, 85, 72, 1), 90px 50px 0 0 rgba(255, 205, 210, 1), 100px 50px 0 0 rgba(255, 205, 210, 1), 110px 50px 0 0 rgba(255, 205, 210, 1), 120px 50px 0 0 rgba(121, 85, 72, 1), 80px 60px 0 0 rgba(121, 85, 72, 1), 90px 60px 0 0 rgba(255, 205, 210, 1), 100px 60px 0 0 rgba(255, 205, 210, 1), 110px 60px 0 0 rgba(255, 205, 210, 1), 120px 60px 0 0 rgba(121, 85, 72, 1), 80px 70px 0 0 rgba(255, 193, 7, 1), 90px 70px 0 0 rgba(255, 205, 210, 1), 100px 70px 0 0 rgba(255, 205, 210, 1), 110px 70px 0 0 rgba(255, 205, 210, 1), 120px 70px 0 0 rgba(255, 193, 7, 1), 100px 80px 0 0 rgba(255, 205, 210, 1), 40px 90px 0 0 rgba(255, 205, 210, 1), 50px 90px 0 0 rgba(255, 235, 59, 1), 60px 90px 0 0 rgba(255, 205, 210, 1), 70px 90px 0 0 rgba(255, 205, 210, 1), 80px 90px 0 0 rgba(255, 205, 210, 1), 90px 90px 0 0 rgba(255, 193, 7, 1), 100px 90px 0 0 rgba(255, 0, 0, 1), 110px 90px 0 0 rgba(255, 193, 7, 1), 120px 90px 0 0 rgba(255, 205, 210, 1), 130px 90px 0 0 rgba(255, 205, 210, 1), 140px 90px 0 0 rgba(255, 205, 210, 1), 150px 90px 0 0 rgba(255, 235, 59, 1), 160px 90px 0 0 rgba(255, 205, 210, 1), 90px 100px 0 0 rgba(255, 0, 0, 1), 100px 100px 0 0 rgba(255, 193, 7, 1), 110px 100px 0 0 rgba(255, 0, 0, 1), 80px 110px 0 0 rgba(255, 0, 0, 1), 90px 110px 0 0 rgba(255, 193, 7, 1), 100px 110px 0 0 rgba(255, 0, 0, 1), 110px 110px 0 0 rgba(255, 193, 7, 1), 120px 110px 0 0 rgba(255, 0, 0, 1), 80px 120px 0 0 rgba(255, 193, 7, 1), 90px 120px 0 0 rgba(255, 0, 0, 1), 100px 120px 0 0 rgba(255, 193, 7, 1), 110px 120px 0 0 rgba(255, 0, 0, 1), 120px 120px 0 0 rgba(255, 193, 7, 1), 80px 130px 0 0 rgba(255, 0, 0, 1), 90px 130px 0 0 rgba(255, 193, 7, 1), 100px 130px 0 0 rgba(255, 0, 0, 1), 110px 130px 0 0 rgba(255, 193, 7, 1), 120px 130px 0 0 rgba(255, 0, 0, 1), 80px 140px 0 0 rgba(255, 193, 7, 1), 90px 140px 0 0 rgba(255, 0, 0, 1), 100px 140px 0 0 rgba(255, 193, 7, 1), 110px 140px 0 0 rgba(255, 0, 0, 1), 120px 140px 0 0 rgba(255, 193, 7, 1), 90px 150px 0 0 rgba(255, 205, 210, 1), 110px 150px 0 0 rgba(255, 205, 210, 1), 90px 160px 0 0 rgba(255, 205, 210, 1), 110px 160px 0 0 rgba(255, 205, 210, 1), 160px 160px 0 0 rgba(255, 193, 7, 1), 90px 170px 0 0 rgba(255, 0, 0, 1), 110px 170px 0 0 rgba(255, 0, 0, 1)'
+      },
+      {
+        label: '70.01%–80%',
+        shadows: '80px 40px 0 0 rgba(121, 85, 72, 1), 90px 40px 0 0 rgba(121, 85, 72, 1), 100px 40px 0 0 rgba(121, 85, 72, 1), 110px 40px 0 0 rgba(121, 85, 72, 1), 120px 40px 0 0 rgba(121, 85, 72, 1), 80px 50px 0 0 rgba(121, 85, 72, 1), 90px 50px 0 0 rgba(255, 205, 210, 1), 100px 50px 0 0 rgba(255, 205, 210, 1), 110px 50px 0 0 rgba(255, 205, 210, 1), 120px 50px 0 0 rgba(121, 85, 72, 1), 80px 60px 0 0 rgba(121, 85, 72, 1), 90px 60px 0 0 rgba(255, 205, 210, 1), 100px 60px 0 0 rgba(255, 205, 210, 1), 110px 60px 0 0 rgba(255, 205, 210, 1), 120px 60px 0 0 rgba(121, 85, 72, 1), 80px 70px 0 0 rgba(255, 193, 7, 1), 90px 70px 0 0 rgba(255, 205, 210, 1), 100px 70px 0 0 rgba(255, 205, 210, 1), 110px 70px 0 0 rgba(255, 205, 210, 1), 120px 70px 0 0 rgba(255, 193, 7, 1), 100px 80px 0 0 rgba(255, 205, 210, 1), 40px 90px 0 0 rgba(255, 205, 210, 1), 50px 90px 0 0 rgba(255, 235, 59, 1), 60px 90px 0 0 rgba(255, 205, 210, 1), 70px 90px 0 0 rgba(255, 205, 210, 1), 80px 90px 0 0 rgba(255, 205, 210, 1), 90px 90px 0 0 rgba(255, 193, 7, 1), 100px 90px 0 0 rgba(255, 0, 0, 1), 110px 90px 0 0 rgba(255, 193, 7, 1), 120px 90px 0 0 rgba(255, 205, 210, 1), 130px 90px 0 0 rgba(255, 205, 210, 1), 140px 90px 0 0 rgba(255, 205, 210, 1), 150px 90px 0 0 rgba(255, 235, 59, 1), 160px 90px 0 0 rgba(255, 205, 210, 1), 90px 100px 0 0 rgba(255, 0, 0, 1), 100px 100px 0 0 rgba(255, 193, 7, 1), 110px 100px 0 0 rgba(255, 0, 0, 1), 80px 110px 0 0 rgba(255, 0, 0, 1), 90px 110px 0 0 rgba(255, 193, 7, 1), 100px 110px 0 0 rgba(255, 0, 0, 1), 110px 110px 0 0 rgba(255, 193, 7, 1), 120px 110px 0 0 rgba(255, 0, 0, 1), 180px 110px 0 0 rgba(255, 193, 7, 1), 80px 120px 0 0 rgba(255, 193, 7, 1), 90px 120px 0 0 rgba(255, 0, 0, 1), 100px 120px 0 0 rgba(255, 193, 7, 1), 110px 120px 0 0 rgba(255, 0, 0, 1), 120px 120px 0 0 rgba(255, 193, 7, 1), 170px 120px 0 0 rgba(255, 193, 7, 1), 180px 120px 0 0 rgba(255, 193, 7, 1), 80px 130px 0 0 rgba(255, 0, 0, 1), 90px 130px 0 0 rgba(255, 193, 7, 1), 100px 130px 0 0 rgba(255, 0, 0, 1), 110px 130px 0 0 rgba(255, 193, 7, 1), 120px 130px 0 0 rgba(255, 0, 0, 1), 170px 130px 0 0 rgba(255, 193, 7, 1), 80px 140px 0 0 rgba(255, 193, 7, 1), 90px 140px 0 0 rgba(255, 0, 0, 1), 100px 140px 0 0 rgba(255, 193, 7, 1), 110px 140px 0 0 rgba(255, 0, 0, 1), 120px 140px 0 0 rgba(255, 193, 7, 1), 170px 140px 0 0 rgba(255, 193, 7, 1), 90px 150px 0 0 rgba(255, 205, 210, 1), 110px 150px 0 0 rgba(255, 205, 210, 1), 160px 150px 0 0 rgba(255, 193, 7, 1), 170px 150px 0 0 rgba(255, 193, 7, 1), 90px 160px 0 0 rgba(255, 205, 210, 1), 110px 160px 0 0 rgba(255, 205, 210, 1), 160px 160px 0 0 rgba(255, 193, 7, 1), 90px 170px 0 0 rgba(255, 0, 0, 1), 110px 170px 0 0 rgba(255, 0, 0, 1)'
+      },
+      {
+        label: '80.01%–90%',
+        shadows: '80px 40px 0 0 rgba(121, 85, 72, 1), 90px 40px 0 0 rgba(121, 85, 72, 1), 100px 40px 0 0 rgba(121, 85, 72, 1), 110px 40px 0 0 rgba(121, 85, 72, 1), 120px 40px 0 0 rgba(121, 85, 72, 1), 80px 50px 0 0 rgba(121, 85, 72, 1), 90px 50px 0 0 rgba(255, 205, 210, 1), 100px 50px 0 0 rgba(255, 205, 210, 1), 110px 50px 0 0 rgba(255, 205, 210, 1), 120px 50px 0 0 rgba(121, 85, 72, 1), 80px 60px 0 0 rgba(121, 85, 72, 1), 90px 60px 0 0 rgba(255, 205, 210, 1), 100px 60px 0 0 rgba(255, 205, 210, 1), 110px 60px 0 0 rgba(255, 205, 210, 1), 120px 60px 0 0 rgba(121, 85, 72, 1), 150px 60px 0 0 rgba(255, 193, 7, 1), 160px 60px 0 0 rgba(255, 193, 7, 1), 170px 60px 0 0 rgba(255, 193, 7, 1), 80px 70px 0 0 rgba(255, 193, 7, 1), 90px 70px 0 0 rgba(255, 205, 210, 1), 100px 70px 0 0 rgba(255, 205, 210, 1), 110px 70px 0 0 rgba(255, 205, 210, 1), 120px 70px 0 0 rgba(255, 193, 7, 1), 170px 70px 0 0 rgba(255, 193, 7, 1), 180px 70px 0 0 rgba(255, 193, 7, 1), 100px 80px 0 0 rgba(255, 205, 210, 1), 180px 80px 0 0 rgba(255, 193, 7, 1), 40px 90px 0 0 rgba(255, 205, 210, 1), 50px 90px 0 0 rgba(255, 235, 59, 1), 60px 90px 0 0 rgba(255, 205, 210, 1), 70px 90px 0 0 rgba(255, 205, 210, 1), 80px 90px 0 0 rgba(255, 205, 210, 1), 90px 90px 0 0 rgba(255, 193, 7, 1), 100px 90px 0 0 rgba(255, 0, 0, 1), 110px 90px 0 0 rgba(255, 193, 7, 1), 120px 90px 0 0 rgba(255, 205, 210, 1), 130px 90px 0 0 rgba(255, 205, 210, 1), 140px 90px 0 0 rgba(255, 205, 210, 1), 150px 90px 0 0 rgba(255, 235, 59, 1), 160px 90px 0 0 rgba(255, 205, 210, 1), 180px 90px 0 0 rgba(255, 193, 7, 1), 90px 100px 0 0 rgba(255, 0, 0, 1), 100px 100px 0 0 rgba(255, 193, 7, 1), 110px 100px 0 0 rgba(255, 0, 0, 1), 180px 100px 0 0 rgba(255, 193, 7, 1), 80px 110px 0 0 rgba(255, 0, 0, 1), 90px 110px 0 0 rgba(255, 193, 7, 1), 100px 110px 0 0 rgba(255, 0, 0, 1), 110px 110px 0 0 rgba(255, 193, 7, 1), 120px 110px 0 0 rgba(255, 0, 0, 1), 180px 110px 0 0 rgba(255, 193, 7, 1), 80px 120px 0 0 rgba(255, 193, 7, 1), 90px 120px 0 0 rgba(255, 0, 0, 1), 100px 120px 0 0 rgba(255, 193, 7, 1), 110px 120px 0 0 rgba(255, 0, 0, 1), 120px 120px 0 0 rgba(255, 193, 7, 1), 170px 120px 0 0 rgba(255, 193, 7, 1), 180px 120px 0 0 rgba(255, 193, 7, 1), 80px 130px 0 0 rgba(255, 0, 0, 1), 90px 130px 0 0 rgba(255, 193, 7, 1), 100px 130px 0 0 rgba(255, 0, 0, 1), 110px 130px 0 0 rgba(255, 0, 0, 1), 120px 130px 0 0 rgba(255, 0, 0, 1), 170px 130px 0 0 rgba(255, 193, 7, 1), 80px 140px 0 0 rgba(255, 193, 7, 1), 90px 140px 0 0 rgba(255, 0, 0, 1), 100px 140px 0 0 rgba(255, 193, 7, 1), 110px 140px 0 0 rgba(255, 0, 0, 1), 120px 140px 0 0 rgba(255, 193, 7, 1), 170px 140px 0 0 rgba(255, 193, 7, 1), 90px 150px 0 0 rgba(255, 205, 210, 1), 110px 150px 0 0 rgba(255, 205, 210, 1), 160px 150px 0 0 rgba(255, 193, 7, 1), 170px 150px 0 0 rgba(255, 193, 7, 1), 90px 160px 0 0 rgba(255, 205, 210, 1), 110px 160px 0 0 rgba(255, 205, 210, 1), 160px 160px 0 0 rgba(255, 193, 7, 1), 90px 170px 0 0 rgba(255, 0, 0, 1), 110px 170px 0 0 rgba(255, 0, 0, 1)'
+      },
+      {
+        label: '90.01%–100%',
+        shadows: '80px 40px 0 0 rgba(121, 85, 72, 1), 90px 40px 0 0 rgba(121, 85, 72, 1), 100px 40px 0 0 rgba(121, 85, 72, 1), 110px 40px 0 0 rgba(121, 85, 72, 1), 120px 40px 0 0 rgba(121, 85, 72, 1), 80px 50px 0 0 rgba(121, 85, 72, 1), 90px 50px 0 0 rgba(255, 205, 210, 1), 100px 50px 0 0 rgba(255, 205, 210, 1), 110px 50px 0 0 rgba(255, 205, 210, 1), 120px 50px 0 0 rgba(121, 85, 72, 1), 80px 60px 0 0 rgba(121, 85, 72, 1), 90px 60px 0 0 rgba(255, 205, 210, 1), 100px 60px 0 0 rgba(255, 205, 210, 1), 110px 60px 0 0 rgba(255, 205, 210, 1), 120px 60px 0 0 rgba(121, 85, 72, 1), 160px 60px 0 0 rgba(255, 255, 255, 1), 170px 60px 0 0 rgba(255, 255, 255, 1), 180px 60px 0 0 rgba(255, 255, 255, 1), 80px 70px 0 0 rgba(255, 193, 7, 1), 90px 70px 0 0 rgba(255, 205, 210, 1), 100px 70px 0 0 rgba(255, 205, 210, 1), 110px 70px 0 0 rgba(255, 205, 210, 1), 120px 70px 0 0 rgba(255, 193, 7, 1), 160px 70px 0 0 rgba(255, 255, 255, 1), 170px 70px 0 0 rgba(255, 152, 0, 1), 180px 70px 0 0 rgba(255, 255, 255, 1), 100px 80px 0 0 rgba(255, 205, 210, 1), 160px 80px 0 0 rgba(255, 255, 255, 1), 170px 80px 0 0 rgba(255, 255, 255, 1), 180px 80px 0 0 rgba(255, 255, 255, 1), 40px 90px 0 0 rgba(255, 205, 210, 1), 50px 90px 0 0 rgba(255, 235, 59, 1), 60px 90px 0 0 rgba(255, 205, 210, 1), 70px 90px 0 0 rgba(255, 205, 210, 1), 80px 90px 0 0 rgba(255, 205, 210, 1), 90px 90px 0 0 rgba(255, 193, 7, 1), 100px 90px 0 0 rgba(255, 0, 0, 1), 110px 90px 0 0 rgba(255, 193, 7, 1), 120px 90px 0 0 rgba(255, 205, 210, 1), 130px 90px 0 0 rgba(255, 205, 210, 1), 140px 90px 0 0 rgba(255, 205, 210, 1), 150px 90px 0 0 rgba(255, 235, 59, 1), 160px 90px 0 0 rgba(255, 205, 210, 1), 170px 90px 0 0 rgba(76, 175, 80, 1), 90px 100px 0 0 rgba(255, 0, 0, 1), 100px 100px 0 0 rgba(255, 193, 7, 1), 110px 100px 0 0 rgba(255, 0, 0, 1), 170px 100px 0 0 rgba(76, 175, 80, 1), 80px 110px 0 0 rgba(255, 0, 0, 1), 90px 110px 0 0 rgba(255, 193, 7, 1), 100px 110px 0 0 rgba(255, 0, 0, 1), 110px 110px 0 0 rgba(255, 193, 7, 1), 120px 110px 0 0 rgba(255, 0, 0, 1), 170px 110px 0 0 rgba(76, 175, 80, 1), 80px 120px 0 0 rgba(255, 193, 7, 1), 90px 120px 0 0 rgba(255, 0, 0, 1), 100px 120px 0 0 rgba(255, 193, 7, 1), 110px 120px 0 0 rgba(255, 0, 0, 1), 120px 120px 0 0 rgba(255, 193, 7, 1), 80px 130px 0 0 rgba(255, 0, 0, 1), 90px 130px 0 0 rgba(255, 193, 7, 1), 100px 130px 0 0 rgba(255, 0, 0, 1), 110px 130px 0 0 rgba(255, 0, 0, 1), 120px 130px 0 0 rgba(255, 0, 0, 1), 80px 140px 0 0 rgba(255, 193, 7, 1), 90px 140px 0 0 rgba(255, 0, 0, 1), 100px 140px 0 0 rgba(255, 193, 7, 1), 110px 140px 0 0 rgba(255, 0, 0, 1), 120px 140px 0 0 rgba(255, 193, 7, 1), 90px 150px 0 0 rgba(255, 205, 210, 1), 110px 150px 0 0 rgba(255, 205, 210, 1), 90px 160px 0 0 rgba(255, 205, 210, 1), 110px 160px 0 0 rgba(255, 205, 210, 1), 90px 170px 0 0 rgba(255, 0, 0, 1), 110px 170px 0 0 rgba(255, 0, 0, 1)'
+      }
+    ];
+
+    /**
+     * Parses a CSS box-shadow string into pixel coordinates and RGBA colors.
+     */
+    function parseShadows(shadowStr) {
+      const regex = /(-?\d+)px\s+(-?\d+)px\s+0\s+0\s+rgba\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*([\d.]+)\s*\)/g;
+      const pixels = [];
+      let match;
+      while ((match = regex.exec(shadowStr)) !== null) {
+        pixels.push({
+          x: Number(match[1]),
+          y: Number(match[2]),
+          r: Number(match[3]),
+          g: Number(match[4]),
+          b: Number(match[5]),
+          a: Number(match[6])
+        });
+      }
+      return pixels;
+    }
+
+    const parsedFrames = RAW_KEYFRAMES.map((kf, idx) => ({
+      index: idx,
+      label: kf.label,
+      shadows: kf.shadows,
+      pixels: parseShadows(kf.shadows)
+    }));
+
+    // Compute bounding box across all frames so the sprite is centered cleanly
+    const bounds = parsedFrames.reduce(
+      (acc, frame) => {
+        for (const p of frame.pixels) {
+          acc.minX = Math.min(acc.minX, p.x);
+          acc.minY = Math.min(acc.minY, p.y);
+          acc.maxX = Math.max(acc.maxX, p.x + PIXEL_SIZE);
+          acc.maxY = Math.max(acc.maxY, p.y + PIXEL_SIZE);
+        }
+        return acc;
+      },
+      { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity }
+    );
+
+    const spriteWidth = bounds.maxX - bounds.minX;
+    const spriteHeight = bounds.maxY - bounds.minY;
+
+    /**
+     * Builds the clean, un-truncated source CSS string for copying.
+     */
+    function buildSourceCss() {
+      const keyframeLines = parsedFrames
+        .map(
+          (f) =>
+            `${f.label} {\n  box-shadow: ${f.shadows};\n  height: 10px;\n  width: 10px;\n}`
+        )
+        .join('\n');
+
+      return `.pixelart-to-css {\n  position: relative;\n  animation: x 7s infinite;\n}\n\n@keyframes x {\n${keyframeLines}\n}`;
+    }
+
+    /**
+     * Renders a single parsed frame onto an HTML5 2D canvas.
+     */
+    function renderFrameToCanvas(canvas, frame, scale = 2, padding = 24, bgColor = null) {
+      const width = spriteWidth * scale + padding * 2;
+      const height = spriteHeight * scale + padding * 2;
+      if (canvas.width !== width) canvas.width = width;
+      if (canvas.height !== height) canvas.height = height;
+
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      ctx.imageSmoothingEnabled = false;
+      ctx.clearRect(0, 0, width, height);
+
+      if (bgColor) {
+        ctx.fillStyle = bgColor;
+        ctx.fillRect(0, 0, width, height);
+      }
+
+      for (const p of frame.pixels) {
+        const px = Math.round(padding + (p.x - bounds.minX) * scale);
+        const py = Math.round(padding + (p.y - bounds.minY) * scale);
+        const pw = Math.round(PIXEL_SIZE * scale);
+        const ph = Math.round(PIXEL_SIZE * scale);
+        ctx.fillStyle = `rgba(${p.r}, ${p.g}, ${p.b}, ${p.a})`;
+        ctx.fillRect(px, py, pw, ph);
+      }
+      return ctx;
+    }
+
+    /**
+     * Minimal, self-contained GIF89a encoder with LZW compression and global color table.
+     * Supports fixed frame delay (in centiseconds, e.g. 70 = 700ms) and infinite looping.
+     */
+    function encodeGif(framesImageData, width, height, delayCentiseconds = 70) {
+      function quantizeColor(r, g, b) {
+        // 6x6x6 web-safe-ish RGB cube (216 entries) + reserve index 0 for dark backdrop/transparent
+        const rq = Math.min(5, Math.round((r / 255) * 5));
+        const gq = Math.min(5, Math.round((g / 255) * 5));
+        const bq = Math.min(5, Math.round((b / 255) * 5));
+        return 1 + rq * 36 + gq * 6 + bq;
+      }
+
+      const palette = new Uint8Array(256 * 3);
+      // Index 0: dark backdrop matching checkerboard/profile dark stage so white pixels pop
+      palette[0] = 22;
+      palette[1] = 25;
+      palette[2] = 34;
+
+      const levels = [0, 51, 102, 153, 204, 255];
+      for (let rq = 0; rq < 6; rq++) {
+        for (let gq = 0; gq < 6; gq++) {
+          for (let bq = 0; bq < 6; bq++) {
+            const idx = 1 + rq * 36 + gq * 6 + bq;
+            palette[idx * 3] = levels[rq];
+            palette[idx * 3 + 1] = levels[gq];
+            palette[idx * 3 + 2] = levels[bq];
+          }
+        }
+      }
+
+      function lzwEncode(indexStream, minCodeSize) {
+        const clearCode = 1 << minCodeSize;
+        const eoiCode = clearCode + 1;
+        let codeSize = minCodeSize + 1;
+        let nextCode = eoiCode + 1;
+        const maxTableSize = 4096;
+
+        let dict = new Map();
+        const resetDict = () => {
+          dict = new Map();
+          codeSize = minCodeSize + 1;
+          nextCode = eoiCode + 1;
+        };
+
+        const out = [];
+        let bitBuffer = 0;
+        let bitCount = 0;
+
+        const writeBits = (code, size) => {
+          bitBuffer |= code << bitCount;
+          bitCount += size;
+          while (bitCount >= 8) {
+            out.push(bitBuffer & 0xff);
+            bitBuffer >>= 8;
+            bitCount -= 8;
+          }
+        };
+
+        resetDict();
+        writeBits(clearCode, codeSize);
+
+        let current = String(indexStream[0]);
+        for (let i = 1; i < indexStream.length; i++) {
+          const k = indexStream[i];
+          const nextKey = current + ',' + k;
+          if (dict.has(nextKey)) {
+            current = nextKey;
+          } else {
+            const code = current.includes(',') ? dict.get(current) : Number(current);
+            writeBits(code, codeSize);
+            if (nextCode < maxTableSize) {
+              dict.set(nextKey, nextCode++);
+              if (nextCode > (1 << codeSize) && codeSize < 12) {
+                codeSize++;
+              }
+            } else {
+              writeBits(clearCode, codeSize);
+              resetDict();
+            }
+            current = String(k);
+          }
+        }
+
+        const finalCode = current.includes(',') ? dict.get(current) : Number(current);
+        writeBits(finalCode, codeSize);
+        writeBits(eoiCode, codeSize);
+
+        if (bitCount > 0) {
+          out.push(bitBuffer & 0xff);
+        }
+
+        // Pack into GIF sub-blocks (max 255 bytes each)
+        const bytes = [];
+        bytes.push(minCodeSize);
+        for (let offset = 0; offset < out.length; offset += 255) {
+          const chunk = out.slice(offset, offset + 255);
+          bytes.push(chunk.length, ...chunk);
+        }
+        bytes.push(0x00);
+        return bytes;
+      }
+
+      const bytes = [];
+      // Header: GIF89a
+      const pushStr = (s) => {
+        for (let i = 0; i < s.length; i++) bytes.push(s.charCodeAt(i));
+      };
+      pushStr('GIF89a');
+
+      // Logical Screen Descriptor
+      bytes.push(width & 0xff, (width >> 8) & 0xff);
+      bytes.push(height & 0xff, (height >> 8) & 0xff);
+      bytes.push(0xf7); // GCT flag=1, color res=7, sort=0, GCT size=7 (256 colors)
+      bytes.push(0x00); // Background color index
+      bytes.push(0x00); // Pixel aspect ratio
+
+      // Global Color Table
+      for (let i = 0; i < palette.length; i++) bytes.push(palette[i]);
+
+      // Netscape 2.0 Looping Extension (infinite)
+      bytes.push(0x21, 0xff, 0x0b);
+      pushStr('NETSCAPE2.0');
+      bytes.push(0x03, 0x01, 0x00, 0x00, 0x00);
+
+      for (const imgData of framesImageData) {
+        // Graphic Control Extension
+        bytes.push(0x21, 0xf9, 0x04);
+        bytes.push(0x04); // Dispose: restore to background
+        bytes.push(delayCentiseconds & 0xff, (delayCentiseconds >> 8) & 0xff);
+        bytes.push(0x00); // Transparent color index (unused)
+        bytes.push(0x00);
+
+        // Image Descriptor
+        bytes.push(0x2c);
+        bytes.push(0x00, 0x00, 0x00, 0x00);
+        bytes.push(width & 0xff, (width >> 8) & 0xff);
+        bytes.push(height & 0xff, (height >> 8) & 0xff);
+        bytes.push(0x00);
+
+        // Quantize RGBA to palette indices
+        const data = imgData.data;
+        const indices = new Uint8Array(width * height);
+        for (let i = 0, p = 0; i < indices.length; i++, p += 4) {
+          const a = data[p + 3];
+          if (a < 128) {
+            indices[i] = 0;
+          } else {
+            // Composite over dark stage color (22, 25, 34) for clean anti-alias-free edges
+            const alpha = a / 255;
+            const r = Math.round(data[p] * alpha + 22 * (1 - alpha));
+            const g = Math.round(data[p + 1] * alpha + 25 * (1 - alpha));
+            const b = Math.round(data[p + 2] * alpha + 34 * (1 - alpha));
+            indices[i] = quantizeColor(r, g, b);
+          }
+        }
+
+        const compressed = lzwEncode(indices, 8);
+        for (const b of compressed) bytes.push(b);
+      }
+
+      // Trailer
+      bytes.push(0x3b);
+      return new Uint8Array(bytes);
+    }
+
+    // UI Elements
+    const previewCanvas = document.getElementById('previewCanvas');
+    const frameBadge = document.getElementById('frameBadge');
+    const pixelCountLabel = document.getElementById('pixelCountLabel');
+    const frameStrip = document.getElementById('frameStrip');
+    const playPauseBtn = document.getElementById('playPauseBtn');
+    const prevFrameBtn = document.getElementById('prevFrameBtn');
+    const nextFrameBtn = document.getElementById('nextFrameBtn');
+    const speedRange = document.getElementById('speedRange');
+    const speedValue = document.getElementById('speedValue');
+    const stageCheckerBtn = document.getElementById('stageCheckerBtn');
+    const stageDarkBtn = document.getElementById('stageDarkBtn');
+    const copyCssBtn = document.getElementById('copyCssBtn');
+    const copyMdBtn = document.getElementById('copyMdBtn');
+    const downloadGifBtn = document.getElementById('downloadGifBtn');
+    const downloadGifLabel = document.getElementById('downloadGifLabel');
+    const cssSource = document.getElementById('cssSource');
+    const statusBanner = document.getElementById('statusBanner');
+
+    const readmeMarkdown = `<p align="center">\n  <img src="./assets/pixel-doll.gif" alt="Pixel art dancing doll" width="220" />\n</p>`;
+
+    let currentFrame = 0;
+    let isPlaying = true;
+    let speedMultiplier = 1;
+    let timerId = null;
+
+    function showStatus(message, tone = 'info') {
+      const styles = {
+        info: 'border-slate-700 bg-slate-900 text-slate-200',
+        success: 'border-emerald-500/40 bg-emerald-950/60 text-emerald-200',
+        error: 'border-rose-500/40 bg-rose-950/60 text-rose-200'
+      };
+      statusBanner.className = `mb-6 rounded-xl border px-4 py-3 text-sm ${styles[tone] || styles.info}`;
+      statusBanner.textContent = message;
+      statusBanner.classList.remove('hidden');
+    }
+
+    function copyText(text, successMsg) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+        if (ok) {
+          showStatus(successMsg, 'success');
+        } else {
+          showStatus('Unable to copy automatically. Please select and copy from the box.', 'error');
+        }
+      } catch (err) {
+        showStatus('Copy failed: ' + err.message, 'error');
+      }
+    }
+
+    function updateFrameStripActive() {
+      const buttons = frameStrip.querySelectorAll('button[data-frame]');
+      buttons.forEach((btn) => {
+        const idx = Number(btn.dataset.frame);
+        if (idx === currentFrame) {
+          btn.className =
+            'group flex flex-col items-center gap-1 rounded-xl border border-amber-400 bg-amber-400/15 p-1.5 text-[10px] font-mono text-amber-200 transition';
+        } else {
+          btn.className =
+            'group flex flex-col items-center gap-1 rounded-xl border border-slate-800 bg-slate-950 p-1.5 text-[10px] font-mono text-slate-400 transition hover:border-slate-600 hover:text-white';
+        }
+      });
+    }
+
+    function renderCurrentFrame() {
+      const frame = parsedFrames[currentFrame];
+      renderFrameToCanvas(previewCanvas, frame, 3, 24, null);
+      frameBadge.textContent = `Frame ${currentFrame + 1} / 10 (${frame.label})`;
+      pixelCountLabel.textContent = `${frame.pixels.length} px blocks`;
+      updateFrameStripActive();
+    }
+
+    function restartTimer() {
+      if (timerId !== null) {
+        clearInterval(timerId);
+        timerId = null;
+      }
+      if (!isPlaying) return;
+      const intervalMs = Math.max(80, Math.round(DEFAULT_FRAME_MS / speedMultiplier));
+      timerId = setInterval(() => {
+        currentFrame = (currentFrame + 1) % parsedFrames.length;
+        renderCurrentFrame();
+      }, intervalMs);
+    }
+
+    function buildFrameStrip() {
+      frameStrip.innerHTML = '';
+      parsedFrames.forEach((frame, idx) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.dataset.frame = String(idx);
+        btn.title = `Frame ${idx + 1} (${frame.label})`;
+
+        const thumb = document.createElement('canvas');
+        thumb.className = 'h-10 w-10 rounded bg-slate-900 object-contain';
+        renderFrameToCanvas(thumb, frame, 0.45, 4, '#161922');
+
+        const label = document.createElement('span');
+        label.textContent = `#${idx + 1}`;
+
+        btn.appendChild(thumb);
+        btn.appendChild(label);
+        btn.addEventListener('click', () => {
+          currentFrame = idx;
+          isPlaying = false;
+          playPauseBtn.textContent = 'Play';
+          restartTimer();
+          renderCurrentFrame();
+        });
+        frameStrip.appendChild(btn);
+      });
+    }
+
+    async function handleDownloadGif() {
+      try {
+        downloadGifBtn.disabled = true;
+        downloadGifLabel.textContent = 'Encoding GIF...';
+        showStatus('Rendering 10 keyframe states at 700ms/frame (7.0s loop) into GIF89a...', 'info');
+
+        // Yield one frame so UI updates before encoding
+        await new Promise((resolve) => setTimeout(resolve, 30));
+
+        const scale = 2;
+        const padding = 24;
+        const width = spriteWidth * scale + padding * 2;
+        const height = spriteHeight * scale + padding * 2;
+
+        const framesImageData = parsedFrames.map((frame) => {
+          const offscreen = document.createElement('canvas');
+          const ctx = renderFrameToCanvas(offscreen, frame, scale, padding, '#161922');
+          return ctx.getImageData(0, 0, width, height);
+        });
+
+        const gifBytes = encodeGif(framesImageData, width, height, 70); // 70 * 10ms = 700ms
+        const blob = new Blob([gifBytes], { type: 'image/gif' });
+        const url = URL.createObjectURL(blob);
+
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = 'pixel-doll.gif';
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        setTimeout(() => URL.revokeObjectURL(url), 1500);
+
+        showStatus('Downloaded pixel-doll.gif (10 frames, 700ms/frame, 7s loop). Upload it to assets/pixel-doll.gif in DEBOSHREE07/DEBOSHREE07.', 'success');
+      } catch (err) {
+        showStatus('Failed to encode GIF: ' + err.message, 'error');
+      } finally {
+        downloadGifBtn.disabled = false;
+        downloadGifLabel.textContent = 'Download GIF';
+      }
+    }
+
+    // Event bindings
+    playPauseBtn.addEventListener('click', () => {
+      isPlaying = !isPlaying;
+      playPauseBtn.textContent = isPlaying ? 'Pause' : 'Play';
+      restartTimer();
+    });
+
+    prevFrameBtn.addEventListener('click', () => {
+      isPlaying = false;
+      playPauseBtn.textContent = 'Play';
+      restartTimer();
+      currentFrame = (currentFrame - 1 + parsedFrames.length) % parsedFrames.length;
+      renderCurrentFrame();
+    });
+
+    nextFrameBtn.addEventListener('click', () => {
+      isPlaying = false;
+      playPauseBtn.textContent = 'Play';
+      restartTimer();
+      currentFrame = (currentFrame + 1) % parsedFrames.length;
+      renderCurrentFrame();
+    });
+
+    speedRange.addEventListener('input', (e) => {
+      speedMultiplier = Number(e.target.value);
+      speedValue.textContent = `${speedMultiplier.toFixed(speedMultiplier % 1 === 0 ? 1 : 2)}x`;
+      restartTimer();
+    });
+
+    stageCheckerBtn.addEventListener('click', () => {
+      const wrap = previewCanvas.parentElement;
+      wrap.classList.remove('dark-stage');
+      wrap.classList.add('checkerboard');
+      stageCheckerBtn.className = 'rounded-lg bg-slate-800 px-2.5 py-1 font-medium text-white transition';
+      stageDarkBtn.className = 'rounded-lg px-2.5 py-1 font-medium text-slate-400 transition hover:text-white';
+    });
+
+    stageDarkBtn.addEventListener('click', () => {
+      const wrap = previewCanvas.parentElement;
+      wrap.classList.remove('checkerboard');
+      wrap.classList.add('dark-stage');
+      stageDarkBtn.className = 'rounded-lg bg-slate-800 px-2.5 py-1 font-medium text-white transition';
+      stageCheckerBtn.className = 'rounded-lg px-2.5 py-1 font-medium text-slate-400 transition hover:text-white';
+    });
+
+    copyCssBtn.addEventListener('click', () => {
+      copyText(cssSource.value, 'Copied clean .pixelart-to-css keyframes to clipboard.');
+    });
+
+    copyMdBtn.addEventListener('click', () => {
+      copyText(readmeMarkdown, 'Copied GitHub README image embed snippet.');
+    });
+
+    downloadGifBtn.addEventListener('click', handleDownloadGif);
+
+    // Initialize
+    cssSource.value = buildSourceCss();
+    buildFrameStrip();
+    renderCurrentFrame();
+    restartTimer();
+  </script>
+</body>
+</html>
